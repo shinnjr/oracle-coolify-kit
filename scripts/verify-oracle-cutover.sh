@@ -49,6 +49,24 @@ PYEOF
     fi
   done
 
+  if [[ -n "$COOKIE_FREE_PATHS" ]]; then
+    read -r -a CSPECS <<< "$COOKIE_FREE_PATHS"
+    for cspec in "${CSPECS[@]}"; do
+      IFS=':' read -r name port cpath <<< "$cspec"
+      ck_out="$(python3 - "$port" "$cpath" <<'PYEOF'
+import sys, urllib.request
+port, path = sys.argv[1], sys.argv[2]
+try:
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=6) as r:
+        print("OK" if not r.headers.get("Set-Cookie") else "COOKIE_LEAK")
+except Exception as exc:
+    print(f"ERR:{type(exc).__name__}")
+PYEOF
+)"
+      [[ "$ck_out" == "OK" ]] && pass "${name} zero-cookie (${cpath})" || fail "${name} zero-cookie (${cpath}) -> ${ck_out}"
+    done
+  fi
+
   if [[ -n "$WEBHOOK_CHECKS" ]]; then
     read -r -a WSPECS <<< "$WEBHOOK_CHECKS"
     for wspec in "${WSPECS[@]}"; do

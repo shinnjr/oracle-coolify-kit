@@ -108,6 +108,7 @@ class OracleCoolifyKitTests(unittest.TestCase):
             env = dict(
                 os.environ,
                 HEALTH_CHECKS=f"app-one:{port}:/api/health",
+                COOKIE_FREE_PATHS=f"static:{port}:/robots.txt",
                 WEBHOOK_CHECKS=f"app-one:{port}:/api/billing/webhook",
             )
             ok = subprocess.run(["bash", str(ROOT / "scripts" / "verify-oracle-cutover.sh"), "--local"], env=env, check=False, capture_output=True, text=True)
