@@ -83,6 +83,49 @@ class OracleCoolifyKitTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_verify_cutover_webhook_and_cookie_gates(self) -> None:
+        cfg = {"webhook_code": 401, "set_cookie": False}
+
+        class GateHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                if cfg["set_cookie"]:
+                    self.send_header("Set-Cookie", "sid=leak; Path=/")
+                self.end_headers()
+                self.wfile.write(b'{"status":"ok"}')
+            def do_POST(self):
+                self.send_response(cfg["webhook_code"])
+                self.end_headers()
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GateHandler)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            env = dict(
+                os.environ,
+                HEALTH_CHECKS=f"app-one:{port}:/api/health",
+                WEBHOOK_CHECKS=f"app-one:{port}:/api/billing/webhook",
+            )
+            ok = subprocess.run(["bash", str(ROOT / "scripts" / "verify-oracle-cutover.sh"), "--local"], env=env, check=False, capture_output=True, text=True)
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+            cfg["webhook_code"] = 200
+            bad_wh = subprocess.run(["bash", str(ROOT / "scripts" / "verify-oracle-cutover.sh"), "--local"], env=env, check=False, capture_output=True, text=True)
+            self.assertNotEqual(bad_wh.returncode, 0)
+
+            cfg["webhook_code"] = 401
+            cfg["set_cookie"] = True
+            bad_ck = subprocess.run(["bash", str(ROOT / "scripts" / "verify-oracle-cutover.sh"), "--local"], env=env, check=False, capture_output=True, text=True)
+            self.assertNotEqual(bad_ck.returncode, 0)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join(timeout=2)
+
     def test_hygiene_no_secrets_private_domains_or_dashes(self) -> None:
         banned_domains = [
             "kopek" + "tides",

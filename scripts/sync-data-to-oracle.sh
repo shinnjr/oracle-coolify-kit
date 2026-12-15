@@ -57,6 +57,13 @@ if [[ -d "${LAKEHOUSE_DIR}/state" ]]; then
   if [[ "$FORCE_STATE" != "1" ]]; then
     STATE_RSYNC_FLAGS+=(--ignore-existing)
   elif [[ "$DRY_RUN" != "1" ]]; then
+    if [[ -n "${CONTAINER_NAME:-}" ]]; then
+      active_wal="$(ssh "${SSH_OPTS[@]}" "${REMOTE_USER}@${PUBLIC_IP}" "docker top ${CONTAINER_NAME} 2>/dev/null | grep -E 'node|python|uvicorn' | wc -l" || echo 0)"
+      if [[ "${active_wal:-0}" -gt 0 && "${ALLOW_LIVE_STATE_OVERWRITE:-0}" != "1" ]]; then
+        echo "error: ${CONTAINER_NAME} appears active; stop container or set ALLOW_LIVE_STATE_OVERWRITE=1 before --force-state." >&2
+        exit 3
+      fi
+    fi
     ssh "${SSH_OPTS[@]}" "${REMOTE_USER}@${PUBLIC_IP}" "find ${DATA_ROOT}/state -type f \( -name '*-wal' -o -name '*-shm' \) -delete"
   fi
   rsync "${STATE_RSYNC_FLAGS[@]}" -e "$RSYNC_SSH" "${SNAP_ROOT}/" "${REMOTE_USER}@${PUBLIC_IP}:${DATA_ROOT}/state/"
