@@ -98,7 +98,7 @@ class OracleCoolifyKitTests(unittest.TestCase):
         ts_pat = re.compile(r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+\b")
         ssh_pub_pat = re.compile(r"AAAAC3NzaC1lZDI1NTE5AAAA[A-Za-z0-9+/]{10,}")
         for p in ROOT.rglob("*"):
-            if not p.is_file() or ".git" in p.parts or "__pycache__" in p.parts:
+            if not p.is_file() or any(part in {".git", "__pycache__", ".venv", "venv", ".pytest_cache"} or part.endswith(".egg-info") for part in p.parts):
                 continue
             txt = p.read_text(encoding="utf-8", errors="replace")
             self.assertNotIn("\u2014", txt, f"em-dash in {p}")
